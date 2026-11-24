@@ -1,0 +1,85 @@
+use serde::Deserialize;
+use std::fmt::{Display, Formatter, Write};
+use std::path::PathBuf;
+
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "kebab-case", untagged)]
+pub enum RemoteAccess {
+    Socket {
+        socket: PathBuf,
+        #[serde(default)]
+        connect_on_start: bool,
+    },
+    Ssh {
+        host: String,
+        #[serde(default)]
+        port: Option<u16>,
+        #[serde(default)]
+        user: Option<String>,
+        #[serde(default)]
+        connect_on_start: bool,
+    },
+}
+#[derive(Copy, Clone, Eq, PartialEq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Tiling {
+    Single,
+    Vertical,
+    Horizontal,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub struct Configuration {
+    #[serde(default)]
+    pub remote: Vec<RemoteAccess>,
+    #[serde(default)]
+    pub tiling: Tiling,
+}
+
+impl Display for RemoteAccess {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        match self {
+            RemoteAccess::Socket { socket, .. } => {
+                if socket.components().count() > 4
+                    && let Some(filename) = socket.file_name()
+                {
+                    filename.display().fmt(f)
+                } else {
+                    socket.display().fmt(f)
+                }
+            }
+            RemoteAccess::Ssh {
+                host, port, user, ..
+            } => {
+                if let Some(user) = user {
+                    user.fmt(f)?;
+                    f.write_char('@')?;
+                }
+                host.fmt(f)?;
+                if let Some(port) = port.clone().filter(|&port| port != 22) {
+                    f.write_char(':')?;
+                    Display::fmt(&port, f)?;
+                }
+                Ok(())
+            }
+        }
+    }
+}
+impl Tiling {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Tiling::Single => "Single",
+            Tiling::Vertical => "Vertical",
+            Tiling::Horizontal => "Horizontal",
+        }
+    }
+    pub fn can_swap(&self) -> bool {
+        self != &Tiling::Single
+    }
+}
+impl Default for Tiling {
+    fn default() -> Self {
+        Tiling::Single
+    }
+}

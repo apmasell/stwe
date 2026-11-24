@@ -1,0 +1,63 @@
+.\" Authors: Andre Masella
+.TH stwe 1 "November 2026" "0.1" "USER COMMANDS"
+.SH NAME 
+stwe \- Shared Terminal Window Environment
+.SH SYNOPSIS
+.B stwe
+[
+.B \--server
+] [
+.B \--skip-auto-connect
+] [
+.B \--show-config-path  
+]
+.SH DESCRIPTION
+Runs the shared terminal widow environment.
+
+.SH OPTIONS
+.TP
+\--server
+Start the stwe server that hosts the terminals. Normally, a daemon will be started by systemd.
+.TP
+\--skip-auto-connect
+Prevent stwe from connecting to any servers marked
+.B connect_on_start = true
+in the configuration file. This also includes the local server.
+.TP
+\---show-config-path
+Print the path to the configuration file that stwe will use, if present.
+.SH ENVIRONMENT VARIABLES
+.TP
+SSH_AUTH_SOCK
+stwe will integrate with the SSH agent running at this address.
+
+.SH CONFIGURATION FILE
+The configuration file is read from
+.B $HOME/.config/stwe/config.toml
+and supports the following options.
+
+.TP
+tiling = "single"
+Sets the default window tiling layout. Can be one of:
+.B single
+(the default) for a single window that fills the screen,
+.B vertical
+for a stacked pair of windows, or
+.B horizontal
+for a side-by-side pair of windows. 
+
+.TP
+[[remote]]
+Specifies a remote connection. For socket connections, specify
+.B socket = "/path/to/socket"
+to connect. For SSH servers, specify
+.B host = "hostname"
+and, optionally,
+.B user = "username"
+which will default to the current user name if unspecified, and
+.B port = 22
+which will default to 22 if unspecified.
+
+Both connection types can also include:
+.B connect_on_start = true
+which will trigger stwe to automatically connect on start.

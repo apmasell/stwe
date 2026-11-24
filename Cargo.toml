@@ -1,0 +1,38 @@
+[package]
+name = "stwe"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Shared Terminal Window Environment"
+readme = "README.md"
+repository = "https://github.com/apmasell/stwe"
+authors = ["Andre Masella <andre@masella.name>"]
+
+[dependencies]
+base64 = "0.23.1"
+clap = { version = "^4.6", features = ["derive"] }
+crossterm = { version = "0.29.0", features = ["event-stream", "serde", "bracketed-paste", "osc52"] }
+futures = "0.3.34"
+project-dirs = "0.1.2"
+ratatui = { version = "0.30.2", features = ["serde"] }
+rmp-serde = "1.3.1"
+russh = "0.65.1"
+rust-pty = "0.6.1"
+rustix = { version = "1.1.5", features = ["process"] }
+serde = "1.0.229"
+termpane = "0.1.0"
+tokio = { version = "1.53.2", features = ["fs", "net", "rt", "signal", "macros"] }
+tokio-stream = { version = "0.1.19", features = ["net", "tokio-util"] }
+toml = "1.1.8"
+tui-menu = "0.3.1"
+whoami = "2.1.3"
+
+[package.metadata.deb]
+assets = [
+    "$auto",
+    { source = "stwe.1", dest = "usr/share/man/man1/stwe.1", mode = "644"},
+    { source = "stwe.service", dest = "usr/lib/systemd/user/stwe.service", mode = "644"},
+    { source = "stwe.desktop", dest = "usr/share/applications/stwe.desktop", mode = "644"},
+]
+maintainer-scripts = "debian/"
+section = "utils"

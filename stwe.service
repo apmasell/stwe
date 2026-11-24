@@ -1,0 +1,9 @@
+[Unit]
+Description=Shared Terminal Window Environment
+After=ssh-agent.socket
+
+[Service]
+ExecStart=/usr/bin/stwe --server
+
+[Install]
+WantedBy=default.target

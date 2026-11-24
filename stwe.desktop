@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=stwe
+Comment=Shared Terminal Window Environment
+Exec=/usr/bin/stwe
+Icon=utilities-terminal
+Terminal=true
+Categories=Utility;
