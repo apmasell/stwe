@@ -4,12 +4,13 @@ use crate::protocol::agent_protocol::{AgentRequest, AgentResponse};
 use crate::server::agent::AgentResponseSender;
 use crate::tui::remote_shell::connection_state::ConnectionState;
 use crate::tui::remote_shell::connection_state::stream_for_reader;
+use russh::client::AuthResult;
 use russh::keys::agent::AgentIdentity;
 use russh::keys::agent::client::AgentClient;
 use russh::keys::key::parse_public_key;
 use russh::keys::ssh_encoding::{Decode, Encode};
 use russh::keys::{Algorithm, Certificate, HashAlg, PublicKeyOrCertificate, check_known_hosts};
-use russh::{AgentAuthError, ChannelMsg, Preferred, Signer, client, keys};
+use russh::{AgentAuthError, ChannelMsg, MethodKind, MethodSet, Preferred, Signer, client, keys};
 use std::borrow::Cow;
 use std::error::Error;
 use std::sync::Arc;
@@ -36,11 +37,16 @@ impl client::Handler for Client {
     }
 }
 
+pub enum SshAuthenticationRequest {
+    Agent(usize, AgentRequest, AgentResponseSender),
+    Password(String, oneshot::Sender<String>),
+}
+
 pub async fn connect_ssh(
     host: String,
     port: u16,
     user: String,
-    agent_requests: mpsc::Sender<(usize, AgentRequest, AgentResponseSender)>,
+    authentication_requests: mpsc::Sender<SshAuthenticationRequest>,
     id: usize,
     client_count: usize,
 ) -> Result<ConnectionState, Box<dyn Error>> {
@@ -59,8 +65,17 @@ pub async fn connect_ssh(
 
     let config = Arc::new(config);
 
-    let mut session = client::connect(config, (host.clone(), port), Client { host, port }).await?;
+    let mut session = client::connect(
+        config,
+        (host.clone(), port),
+        Client {
+            host: host.clone(),
+            port,
+        },
+    )
+    .await?;
     let mut success = false;
+    let mut available_methods = MethodSet::client_supported();
     let identities = agent.request_identities().await?;
     if identities.is_empty() {
         return Err("No public keys or certificates are available in SSH agent".into());
@@ -72,6 +87,9 @@ pub async fn connect_ssh(
         .await?
         .unwrap_or(Some(HashAlg::Sha512));
     for identity in identities {
+        if !available_methods.contains(&MethodKind::PublicKey) {
+            break;
+        }
         let result = match identity {
             AgentIdentity::PublicKey { key, .. } => {
                 session
@@ -85,19 +103,33 @@ pub async fn connect_ssh(
             }
         };
 
-        if result.success() {
-            success = true;
-            break;
+        match result {
+            AuthResult::Success => {
+                success = true;
+                break;
+            }
+            AuthResult::Failure {
+                remaining_methods, ..
+            } => {
+                available_methods = remaining_methods;
+            }
         }
     }
     if !success {
         'all: for client in 0..client_count {
+            if !available_methods.contains(&MethodKind::PublicKey) {
+                break;
+            }
             if client == id {
                 continue;
             }
             let (tx, rx) = oneshot::channel();
-            if agent_requests
-                .send((client, AgentRequest::Identities, tx))
+            if authentication_requests
+                .send(SshAuthenticationRequest::Agent(
+                    client,
+                    AgentRequest::Identities,
+                    tx,
+                ))
                 .await
                 .is_err()
             {
@@ -107,10 +139,7 @@ pub async fn connect_ssh(
                 Ok(AgentResponse::Identities(identities)) => identities,
                 _ => continue,
             } {
-                struct RemoteAgent<'a>(
-                    usize,
-                    &'a mpsc::Sender<(usize, AgentRequest, AgentResponseSender)>,
-                );
+                struct RemoteAgent<'a>(usize, &'a mpsc::Sender<SshAuthenticationRequest>);
                 impl<'a> Signer for RemoteAgent<'a> {
                     type Error = AgentAuthError;
 
@@ -136,7 +165,7 @@ pub async fn connect_ssh(
                         };
                         let (tx, rx) = oneshot::channel();
                         self.1
-                            .send((
+                            .send(SshAuthenticationRequest::Agent(
                                 self.0,
                                 AgentRequest::Sign {
                                     key,
@@ -160,7 +189,7 @@ pub async fn connect_ssh(
                         }
                     }
                 }
-                let mut remote_agent = RemoteAgent(client, &agent_requests);
+                let mut remote_agent = RemoteAgent(client, &authentication_requests);
                 let result = if let Ok(key) = parse_public_key(&identity.key) {
                     session
                         .authenticate_publickey_with(user.clone(), key, hash_alg, &mut remote_agent)
@@ -178,9 +207,44 @@ pub async fn connect_ssh(
                     continue;
                 };
                 identity_count += 1;
-                if result.success() {
+
+                match result {
+                    AuthResult::Success => {
+                        success = true;
+                        break 'all;
+                    }
+                    AuthResult::Failure {
+                        remaining_methods, ..
+                    } => {
+                        available_methods = remaining_methods;
+                    }
+                }
+            }
+        }
+    }
+    while !success && available_methods.contains(&MethodKind::Password) {
+        let (tx, rx) = oneshot::channel();
+        if authentication_requests
+            .send(SshAuthenticationRequest::Password(
+                format!("Password for {}@{}:{}", user, host, port),
+                tx,
+            ))
+            .await
+            .is_ok()
+        {
+            let Ok(password) = rx.await else {
+                return Err("No password supplied".into());
+            };
+            let result = session.authenticate_password(&user, password).await?;
+
+            match result {
+                AuthResult::Success => {
                     success = true;
-                    break 'all;
+                }
+                AuthResult::Failure {
+                    remaining_methods, ..
+                } => {
+                    available_methods = remaining_methods;
                 }
             }
         }

@@ -11,6 +11,7 @@ use crate::protocol::style_protocol::{Cursor, Size};
 use crate::protocol::{Request, Response};
 use crate::server::agent::AgentResponseSender;
 use crate::tui::action::Action;
+use crate::tui::remote_shell::ssh_connection::SshAuthenticationRequest;
 use connection_state::ConnectionState;
 use crossterm::clipboard::ClipboardSelection;
 use crossterm::event::{KeyEvent, MouseEvent};
@@ -28,7 +29,7 @@ use std::str::FromStr;
 use std::task::{Context, Poll};
 use std::time::{Duration, SystemTime};
 use tokio::net::UnixStream;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tokio_stream::Stream;
 use tokio_stream::wrappers::ReceiverStream;
 use tui_menu::MenuItem;
@@ -38,7 +39,7 @@ pub struct Remote {
     pub configuration: RemoteAccess,
     connection_state: ConnectionState,
     shells: BTreeMap<u16, RemoteShell>,
-    agent_requests: SelectAll<ReceiverStream<(usize, AgentRequest, AgentResponseSender)>>,
+    authentication_requests: SelectAll<ReceiverStream<SshAuthenticationRequest>>,
     outstanding_agent_requests: BTreeMap<u32, AgentResponseSender>,
 }
 
@@ -51,6 +52,7 @@ pub enum RemoteEvent {
     Spawn(u16),
     Agent(usize, u32, AgentRequest),
     AgentOnServer(usize, AgentRequest, AgentResponseSender),
+    PromptPassword(String, oneshot::Sender<String>),
 }
 
 pub struct RemoteShell {
@@ -73,7 +75,7 @@ impl Remote {
             configuration,
             connection_state: ConnectionState::Disconnected,
             shells: Default::default(),
-            agent_requests: SelectAll::new(),
+            authentication_requests: SelectAll::new(),
             outstanding_agent_requests: BTreeMap::new(),
         };
         if !skip_auto_connect
@@ -106,7 +108,7 @@ impl Remote {
                 host, port, user, ..
             } => {
                 let (tx, rx) = mpsc::channel(5);
-                self.agent_requests.push(ReceiverStream::new(rx));
+                self.authentication_requests.push(ReceiverStream::new(rx));
 
                 let id = self.id;
                 async move {
@@ -272,17 +274,21 @@ impl Stream for Remote {
             id,
             connection_state,
             shells,
-            agent_requests,
+            authentication_requests: agent_requests,
             outstanding_agent_requests,
             ..
         } = self.get_mut();
         loop {
-            if let Poll::Ready(Some((client_id, request, response))) =
-                agent_requests.poll_next_unpin(cx)
-            {
-                return Poll::Ready(Some(vec![RemoteEvent::AgentOnServer(
-                    client_id, request, response,
-                )]));
+            if let Poll::Ready(Some(request)) = agent_requests.poll_next_unpin(cx) {
+                let request = match request {
+                    SshAuthenticationRequest::Agent(client_id, request, response) => {
+                        RemoteEvent::AgentOnServer(client_id, request, response)
+                    }
+                    SshAuthenticationRequest::Password(prompt, output) => {
+                        RemoteEvent::PromptPassword(prompt, output)
+                    }
+                };
+                return Poll::Ready(Some(vec![request]));
             }
             let Poll::Ready(response) = connection_state.poll_next_unpin(cx) else {
                 return Poll::Pending;

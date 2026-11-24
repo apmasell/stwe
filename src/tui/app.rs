@@ -17,13 +17,20 @@ use crossterm::event::{
 use crossterm::style::Print;
 use futures::StreamExt;
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::{Constraint, Layout, Position, Rect};
 use ratatui::prelude::{StatefulWidget, Style, Stylize, Widget};
+use ratatui::symbols::DOT;
+use ratatui::widgets::{Block, Clear, Padding, Paragraph};
 use ratatui::{DefaultTerminal, Frame};
+use std::collections::VecDeque;
 use std::error::Error;
+use std::iter::repeat;
 use std::time::Duration;
 use tokio::net::UnixStream;
+use tokio::sync::oneshot;
 use tokio::time::sleep;
+use tui_input::Input;
+use tui_input::backend::crossterm::EventHandler;
 use tui_menu::{Menu, MenuEvent, MenuItem, MenuState};
 
 pub struct App {
@@ -34,6 +41,7 @@ pub struct App {
     cursor_position: Option<(u16, u16)>,
     status_line: StatusLine,
     local_agent: Option<(PacketWriter<AgentRequest>, PacketReader<AgentResponse>)>,
+    password_prompts: VecDeque<(String, Input, oneshot::Sender<String>, Position)>,
 }
 
 impl App {
@@ -50,6 +58,7 @@ impl App {
             status_line: Default::default(),
             cursor_position: None,
             local_agent,
+            password_prompts: Default::default(),
         })
     }
 
@@ -94,6 +103,22 @@ impl App {
                         KeyCode::Right => menu_state.right(),
                         KeyCode::Enter => menu_state.select(),
                         _ => (),
+                    }
+                } else if !self.password_prompts.is_empty() {
+                    match key.code {
+                        KeyCode::Esc => {
+                            self.password_prompts.pop_front();
+                        }
+                        KeyCode::Enter => {
+                            if let Some((_, state, output, _)) = self.password_prompts.pop_front() {
+                                let _ = output.send(state.to_string());
+                            }
+                        }
+                        _ => {
+                            if let Some((_, state, _, _)) = self.password_prompts.front_mut() {
+                                state.handle_event(&Event::Key(key));
+                            }
+                        }
                     }
                 } else if key.code == KeyCode::F(12) && key.modifiers.is_empty() {
                     self.show_menu()
@@ -187,6 +212,14 @@ impl App {
                 RemoteEvent::Notification(text) => {
                     self.status_line.push(text, StatusKind::Notification)
                 }
+                RemoteEvent::PromptPassword(prompt, output) => {
+                    self.password_prompts.push_back((
+                        prompt,
+                        Input::default(),
+                        output,
+                        Position::ORIGIN,
+                    ));
+                }
                 RemoteEvent::Remove(window_id) => {
                     self.tiling_state.remove((id, window_id));
                 }
@@ -261,7 +294,9 @@ impl App {
         }
     }
     fn draw(&mut self, frame: &mut Frame) {
-        if let Some((x, y)) = self.cursor_position
+        if let Some((_, _, _, position)) = self.password_prompts.front() {
+            frame.set_cursor_position(*position);
+        } else if let Some((x, y)) = self.cursor_position
             && self.menu_state.is_none()
         {
             frame.set_cursor_position((x, y + 1))
@@ -336,6 +371,25 @@ impl Widget for &mut App {
             .render(menu_area, buf);
         self.tiling.render(body_area, buf, &mut self.tiling_state);
         self.status_line.render(status_area, buf);
+        if let Some((prompt, state, _, position)) = self.password_prompts.front_mut() {
+            let popup = area.centered(Constraint::Percentage(60), Constraint::Length(5));
+            Clear.render(popup, buf);
+            let width = popup.width.max(3) - 3;
+            let scroll = state.visual_scroll(width as usize);
+            Paragraph::new(repeat(DOT).take(state.value().len()).collect::<String>())
+                .style(Style::default().white().on_blue())
+                .scroll((0, scroll as u16))
+                .block(
+                    Block::bordered()
+                        .title(prompt.as_str())
+                        .padding(Padding::symmetric(1, 1)),
+                )
+                .render(popup, buf);
+            *position = Position::new(
+                popup.x + (state.visual_cursor().max(scroll) - scroll + 2) as u16,
+                popup.y + 2,
+            );
+        }
         if let Some(menu_state) = self.menu_state.as_mut() {
             Menu::new()
                 .default_style(Style::new().blue().on_gray())

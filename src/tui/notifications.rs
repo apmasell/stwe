@@ -35,7 +35,10 @@ impl Widget for &mut StatusLine {
                 .map(|(error, kind)| (Instant::now(), error, kind))
         }
         if let Some((_, error, kind)) = self.current_error.as_ref() {
-            error.clone().to_line().set_style(*kind).render(area, buf)
+            format!(" {}", error)
+                .to_line()
+                .set_style(*kind)
+                .render(area, buf)
         } else {
             " Press F12 for menu "
                 .to_line()
