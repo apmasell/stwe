@@ -4,8 +4,9 @@ use crossterm::event::MouseEvent;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::prelude::Style;
+use ratatui::style::Color;
 use ratatui::symbols::DOT;
-use ratatui::widgets::StatefulWidget;
+use ratatui::widgets::{Padding, StatefulWidget};
 
 impl StatefulWidget for &ScreenState {
     type State = (Option<Size>, Size);
@@ -27,8 +28,8 @@ impl StatefulWidget for &ScreenState {
             {
                 cell.set_style(
                     Style::new()
-                        .fg((*fg).into())
-                        .bg((*bg).into())
+                        .fg(fg.convert(Color::White))
+                        .bg(bg.convert(Color::Black))
                         .add_modifier(*modifiers),
                 );
                 cell.set_symbol(if symbol.is_empty() { " " } else { symbol });
@@ -51,19 +52,24 @@ impl StatefulWidget for &ScreenState {
     }
 }
 
-pub fn trim_coordinates(mut event: MouseEvent, mut size: Size) -> Option<(MouseEvent, Size)> {
-    if size.rows < 2
-        || size.cols < 2
-        || event.row == 0
-        || event.column == 0
-        || event.row == size.rows - 1
-        || event.column == size.cols - 1
+pub fn trim_coordinates(
+    mut event: MouseEvent,
+    mut size: Size,
+    padding: Padding,
+) -> Option<(MouseEvent, Size)> {
+    if size.rows < padding.top + padding.bottom
+        || size.cols < padding.left + padding.right
+        || event.row < padding.top
+        || event.column < padding.left
+        || event.row >= size.rows - padding.top - padding.bottom
+        || event.column >= size.cols - padding.left - padding.right
     {
         None
     } else {
-        event.row -= 1;
-        event.column -= 1;
-        size.cols -= 2;
+        event.row -= padding.top;
+        event.column -= padding.left;
+        size.rows -= padding.top + padding.bottom;
+        size.cols -= padding.left + padding.right;
         Some((event, size))
     }
 }

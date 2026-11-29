@@ -58,7 +58,7 @@ impl Encode for AgentRequest {
     }
 }
 impl Decode for AgentRequest {
-    type Error = Box<dyn Error>;
+    type Error = Box<dyn Error + Send + Sync>;
 
     fn decode(reader: &mut impl Reader) -> Result<Self, Self::Error> {
         let mut ty = [0; 1];
@@ -155,7 +155,7 @@ impl Encode for AgentResponse {
     }
 }
 impl Decode for AgentResponse {
-    type Error = Box<dyn Error>;
+    type Error = Box<dyn Error + Send + Sync>;
 
     fn decode(reader: &mut impl Reader) -> Result<Self, Self::Error> {
         let mut ty = [0; 1];

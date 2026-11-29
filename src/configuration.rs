@@ -1,5 +1,8 @@
+use crate::client::remote_shell::Remote;
+use crate::paths::get_path;
 use serde::Deserialize;
 use std::fmt::{Display, Formatter, Write};
+use std::iter::once;
 use std::path::PathBuf;
 
 #[derive(Clone, Deserialize)]
@@ -36,7 +39,22 @@ pub struct Configuration {
     #[serde(default)]
     pub tiling: Tiling,
 }
-
+impl Configuration {
+    pub fn into_remotes_and_tiling(self, skip_auto_connect: bool) -> (Vec<Remote>, Tiling) {
+        let remote_count = self.remote.len() + 1;
+        (
+            once(RemoteAccess::Socket {
+                socket: get_path(),
+                connect_on_start: true,
+            })
+            .chain(self.remote.into_iter())
+            .enumerate()
+            .map(|(index, access)| Remote::new(index, access, skip_auto_connect, remote_count))
+            .collect(),
+            self.tiling,
+        )
+    }
+}
 impl Display for RemoteAccess {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         match self {

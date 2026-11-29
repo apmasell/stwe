@@ -1,7 +1,9 @@
 #![feature(io_error_input_output_error)]
 #![feature(char_to_u32)]
 
+pub mod client;
 pub mod configuration;
+pub mod gui;
 pub mod packet;
 pub mod paths;
 pub mod protocol;
@@ -12,8 +14,8 @@ use crate::configuration::Configuration;
 use clap::Parser;
 use project_dirs::Directory;
 use std::error::Error;
+use std::fs;
 use std::io::ErrorKind;
-use tokio::fs;
 
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
@@ -21,6 +23,9 @@ struct Args {
     /// Start as a server
     #[arg(short, long)]
     server: bool,
+    /// Start as a GUI client
+    #[arg(long)]
+    gui: bool,
     /// Do not connect to any servers marked for automatic connection on startup, including the local server
     #[arg(long)]
     skip_auto_connect: bool,
@@ -29,11 +34,10 @@ struct Args {
     show_config_path: bool,
 }
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn Error>> {
+fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     let args = Args::parse();
     if args.server {
-        server::start().await
+        tokio::runtime::Runtime::new()?.block_on(server::start())
     } else {
         let config_path = project_dirs::Project::new("name", "apmasell", "stwe")
             .project_dirs()
@@ -54,7 +58,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             return Ok(());
         }
         let configuration = if let Some(config) = config_path {
-            match fs::read(config).await {
+            match fs::read(config) {
                 Ok(data) => toml::from_slice(&data)?,
                 Err(e) if e.kind() == ErrorKind::NotFound => Configuration::default(),
                 Err(e) => return Err(e.into()),
@@ -62,6 +66,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
         } else {
             Configuration::default()
         };
-        tui::start(configuration, args.skip_auto_connect).await
+        if args.gui {
+            gui::start(configuration, args.skip_auto_connect)
+        } else {
+            tokio::runtime::Runtime::new()?
+                .block_on(tui::start(configuration, args.skip_auto_connect))
+        }
     }
 }

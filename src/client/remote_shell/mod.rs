@@ -1,6 +1,9 @@
 pub mod connection_state;
 pub mod ssh_connection;
 
+use crate::client::MenuBuilder;
+use crate::client::action::Action;
+use crate::client::remote_shell::ssh_connection::SshAuthenticationRequest;
 use crate::configuration::RemoteAccess;
 use crate::packet;
 use crate::packet::MessagePack;
@@ -10,8 +13,6 @@ use crate::protocol::shell_protocol::{ShellRequest, ShellResponse};
 use crate::protocol::style_protocol::{Cursor, Size};
 use crate::protocol::{Request, Response};
 use crate::server::agent::AgentResponseSender;
-use crate::tui::action::Action;
-use crate::tui::remote_shell::ssh_connection::SshAuthenticationRequest;
 use connection_state::ConnectionState;
 use crossterm::clipboard::ClipboardSelection;
 use crossterm::event::{KeyEvent, MouseEvent};
@@ -32,7 +33,6 @@ use tokio::net::UnixStream;
 use tokio::sync::{mpsc, oneshot};
 use tokio_stream::Stream;
 use tokio_stream::wrappers::ReceiverStream;
-use tui_menu::MenuItem;
 
 pub struct Remote {
     pub id: usize,
@@ -44,15 +44,15 @@ pub struct Remote {
 }
 
 pub enum RemoteEvent {
+    AgentOnServer(usize, AgentRequest, AgentResponseSender),
+    Agent(usize, u32, AgentRequest),
     ClipboardWrite(ClipboardSelection, String),
     Disconnect,
     ErrorMessage(String),
     Notification(String),
+    PromptPassword(String, oneshot::Sender<String>),
     Remove(u16),
     Spawn(u16),
-    Agent(usize, u32, AgentRequest),
-    AgentOnServer(usize, AgentRequest, AgentResponseSender),
-    PromptPassword(String, oneshot::Sender<String>),
 }
 
 pub struct RemoteShell {
@@ -135,28 +135,28 @@ impl Remote {
     pub fn get_shell(&mut self, window_id: u16) -> Option<&mut RemoteShell> {
         self.shells.get_mut(&window_id)
     }
-    pub fn menu(&self) -> MenuItem<Action> {
+    pub fn menu<M: MenuBuilder>(&self) -> M {
         match &self.connection_state {
-            ConnectionState::Disconnected => MenuItem::item(
-                format!("Connect {}", self.configuration),
+            ConnectionState::Disconnected => M::single(
+                format!("Connect {}", self.configuration).into(),
                 Action::Connect(self.id),
             ),
-            ConnectionState::Connecting(_) => MenuItem::item(
-                format!("Stop connecting {}", self.configuration),
+            ConnectionState::Connecting(_) => M::single(
+                format!("Stop connecting {}", self.configuration).into(),
                 Action::Disconnect(self.id),
             ),
             ConnectionState::Connected(_, _) => {
                 let mut children = Vec::new();
-                children.push(MenuItem::item("New Shell", Action::Spawn(self.id)));
+                children.push(M::single("New Shell".into(), Action::Spawn(self.id)));
                 children.extend(self.shells.iter().map(|(id, shell)| {
-                    MenuItem::item(shell.title.clone(), Action::Show(self.id, *id))
+                    M::single(shell.title.clone().into(), Action::Show(self.id, *id))
                 }));
-                children.push(MenuItem::item("Disconnect", Action::Disconnect(self.id)));
-                MenuItem::group(self.configuration.to_string(), children)
+                children.push(M::single("Disconnect".into(), Action::Disconnect(self.id)));
+                M::submenu(self.configuration.to_string().into(), children)
             }
         }
     }
-    pub async fn check_and_beep(&mut self) -> Result<bool, Box<dyn Error>> {
+    pub async fn check_and_beep(&mut self) -> Result<bool, Box<dyn Error + Send + Sync>> {
         let mut beep = false;
         if let ConnectionState::Connected(_, output) = &mut self.connection_state {
             for (id, shell) in &mut self.shells {
@@ -179,7 +179,7 @@ impl Remote {
         }
         Ok(beep)
     }
-    pub async fn spawn(&mut self) -> Result<(), Box<dyn Error>> {
+    pub async fn spawn(&mut self) -> Result<(), Box<dyn Error + Send + Sync>> {
         if let ConnectionState::Connected(_, output) = &mut self.connection_state {
             output.write_response(&MessagePack(Request::Spawn)).await
         } else {
@@ -187,8 +187,14 @@ impl Remote {
         }
     }
 
-    pub async fn send_key(&mut self, window: u16, key: KeyEvent) -> Result<(), Box<dyn Error>> {
-        if let ConnectionState::Connected(_, output) = &mut self.connection_state {
+    pub async fn send_key(
+        &mut self,
+        window: u16,
+        key: KeyEvent,
+    ) -> Result<(), Box<dyn Error + Send + Sync>> {
+        if let ConnectionState::Connected(_, output) = &mut self.connection_state
+            && !key.is_release()
+        {
             output
                 .write_response(&MessagePack(Request::Shell(
                     window,
@@ -203,7 +209,7 @@ impl Remote {
         &mut self,
         window: u16,
         mouse: MouseEvent,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> Result<(), Box<dyn Error + Send + Sync>> {
         if let ConnectionState::Connected(_, output) = &mut self.connection_state {
             output
                 .write_response(&MessagePack(Request::Shell(
@@ -220,7 +226,11 @@ impl Remote {
             Ok(())
         }
     }
-    pub async fn send_paste(&mut self, window: u16, paste: String) -> Result<(), Box<dyn Error>> {
+    pub async fn send_paste(
+        &mut self,
+        window: u16,
+        paste: String,
+    ) -> Result<(), Box<dyn Error + Send + Sync>> {
         if let ConnectionState::Connected(_, output) = &mut self.connection_state {
             output
                 .write_response(&MessagePack(Request::Shell(
@@ -237,7 +247,7 @@ impl Remote {
         &mut self,
         id: u32,
         response: AgentResponse,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> Result<(), Box<dyn Error + Send + Sync>> {
         if let ConnectionState::Connected(_, output) = &mut self.connection_state {
             output
                 .write_response(&MessagePack(Request::Agent(id, response)))
@@ -251,7 +261,7 @@ impl Remote {
         &mut self,
         request: AgentRequest,
         response_sender: AgentResponseSender,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> Result<(), Box<dyn Error + Send + Sync>> {
         if let ConnectionState::Connected(_, output) = &mut self.connection_state {
             let mut id = 0;
             while self.outstanding_agent_requests.contains_key(&id) {
@@ -278,6 +288,7 @@ impl Stream for Remote {
             outstanding_agent_requests,
             ..
         } = self.get_mut();
+        let mut refresh = false;
         loop {
             if let Poll::Ready(Some(request)) = agent_requests.poll_next_unpin(cx) {
                 let request = match request {
@@ -291,7 +302,11 @@ impl Stream for Remote {
                 return Poll::Ready(Some(vec![request]));
             }
             let Poll::Ready(response) = connection_state.poll_next_unpin(cx) else {
-                return Poll::Pending;
+                return if refresh {
+                    Poll::Ready(Some(vec![]))
+                } else {
+                    Poll::Pending
+                };
             };
             return match response {
                 None => {
@@ -332,7 +347,7 @@ impl Stream for Remote {
                 }
                 Some(Response::Shell(id, events)) => {
                     let Some(shell) = shells.get_mut(&id) else {
-                        return Poll::Pending;
+                        continue;
                     };
                     let mut remove = false;
                     let output: Vec<_> = events
@@ -388,6 +403,7 @@ impl Stream for Remote {
                         shells.remove(&id);
                     }
                     if output.is_empty() {
+                        refresh = true;
                         continue;
                     }
                     Poll::Ready(Some(output))

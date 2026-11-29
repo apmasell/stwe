@@ -8,12 +8,19 @@ use std::collections::VecDeque;
 use std::time::Duration;
 use tokio::time::Instant;
 
-#[derive(Default)]
 pub struct StatusLine {
+    blank_line: &'static str,
     errors: VecDeque<(String, StatusKind)>,
     current_error: Option<(Instant, String, StatusKind)>,
 }
 impl StatusLine {
+    pub fn new(blank_line: &'static str) -> Self {
+        Self {
+            blank_line,
+            errors: Default::default(),
+            current_error: Default::default(),
+        }
+    }
     pub fn push(&mut self, message: String, kind: StatusKind) {
         self.errors.push_back((message, kind));
     }
@@ -40,7 +47,7 @@ impl Widget for &mut StatusLine {
                 .set_style(*kind)
                 .render(area, buf)
         } else {
-            " Press F12 for menu "
+            self.blank_line
                 .to_line()
                 .style(Style::default().black().on_gray())
                 .render(area, buf)

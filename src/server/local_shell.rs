@@ -43,7 +43,7 @@ pub enum SpawnType {
 }
 
 impl LocalShell {
-    pub async fn new(id: u16, spawn_type: SpawnType) -> Result<Self, Box<dyn Error>> {
+    pub async fn new(id: u16, spawn_type: SpawnType) -> Result<Self, Box<dyn Error + Send + Sync>> {
         let (master, child) = spawn_type
             .spawn(
                 PtyConfig::builder()
@@ -94,7 +94,7 @@ impl LocalShell {
         &mut self,
         request: ShellRequest,
         client_id: u16,
-    ) -> Result<Option<ShellResponse>, Box<dyn Error>> {
+    ) -> Result<Option<ShellResponse>, Box<dyn Error + Send + Sync>> {
         match request {
             ShellRequest::PasteText(text) => {
                 if self.grid.bracketed_paste() {
@@ -182,11 +182,11 @@ impl LocalShell {
             }
         }
     }
-    pub async fn disconnect(&mut self, client_id: u16) -> Result<(), Box<dyn Error>> {
+    pub async fn disconnect(&mut self, client_id: u16) -> Result<(), Box<dyn Error + Send + Sync>> {
         self.client_sizes.remove(&client_id);
         self.update_size()
     }
-    fn update_size(&mut self) -> Result<(), Box<dyn Error>> {
+    fn update_size(&mut self) -> Result<(), Box<dyn Error + Send + Sync>> {
         if self.client_sizes.is_empty() {
             return Ok(());
         }
@@ -352,12 +352,12 @@ impl Stream for LocalShell {
 }
 
 impl Local {
-    pub async fn new() -> Result<Self, Box<dyn Error>> {
+    pub async fn new() -> Result<Self, Box<dyn Error + Send + Sync>> {
         let mut shells = BTreeMap::new();
         shells.insert(0, LocalShell::new(0, SpawnType::SshAdd).await?);
         Ok(Self { shells })
     }
-    pub async fn spawn(&mut self) -> Result<Vec<Response>, Box<dyn Error>> {
+    pub async fn spawn(&mut self) -> Result<Vec<Response>, Box<dyn Error + Send + Sync>> {
         let mut window_id: u16 = self.shells.keys().max().copied().unwrap_or(0);
         while self.shells.contains_key(&window_id) {
             window_id = window_id.wrapping_add(1);
@@ -387,7 +387,7 @@ impl Local {
         shell_id: u16,
         client: u16,
         request: ShellRequest,
-    ) -> Result<Option<ShellResponse>, Box<dyn Error>> {
+    ) -> Result<Option<ShellResponse>, Box<dyn Error + Send + Sync>> {
         if let Some(shell) = self.shells.get_mut(&shell_id) {
             shell.process_request(request, client)
         } else {
@@ -398,7 +398,7 @@ impl Local {
     pub fn iter_mut(&mut self) -> impl Iterator<Item = (u16, &mut LocalShell)> {
         self.shells.iter_mut().map(|(k, v)| (*k, v))
     }
-    pub async fn spawn_if_empty(&mut self) -> Result<(), Box<dyn Error>> {
+    pub async fn spawn_if_empty(&mut self) -> Result<(), Box<dyn Error + Send + Sync>> {
         if self.shells.is_empty() {
             self.spawn().await?;
         }

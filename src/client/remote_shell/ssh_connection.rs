@@ -1,9 +1,9 @@
+use crate::client::remote_shell::connection_state::ConnectionState;
+use crate::client::remote_shell::connection_state::stream_for_reader;
 use crate::packet;
 use crate::paths::get_path_for_uid;
 use crate::protocol::agent_protocol::{AgentRequest, AgentResponse};
 use crate::server::agent::AgentResponseSender;
-use crate::tui::remote_shell::connection_state::ConnectionState;
-use crate::tui::remote_shell::connection_state::stream_for_reader;
 use russh::client::AuthResult;
 use russh::keys::agent::AgentIdentity;
 use russh::keys::agent::client::AgentClient;
@@ -77,9 +77,6 @@ pub async fn connect_ssh(
     let mut success = false;
     let mut available_methods = MethodSet::client_supported();
     let identities = agent.request_identities().await?;
-    if identities.is_empty() {
-        return Err("No public keys or certificates are available in SSH agent".into());
-    }
     let mut identity_count = identities.len();
 
     let hash_alg = session

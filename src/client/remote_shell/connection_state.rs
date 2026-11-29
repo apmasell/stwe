@@ -46,6 +46,7 @@ impl Stream for ConnectionState {
             }
         };
         if let Some(new) = new {
+            cx.waker().wake_by_ref();
             *s = new
         }
         result

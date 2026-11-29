@@ -1,13 +1,13 @@
+use crate::client::remote_shell::{Remote, RemoteEvent};
+use crate::client::widget::trim_coordinates;
 use crate::configuration::Tiling;
 use crate::protocol::style_protocol::{Cursor, Size};
-use crate::tui::remote_shell::{Remote, RemoteEvent};
-use crate::tui::widget::trim_coordinates;
 use crossterm::event::{KeyEvent, MouseEvent};
 use futures::Stream;
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::{Constraint, Layout, Position, Rect};
 use ratatui::prelude::{StatefulWidget, Stylize, Widget};
-use ratatui::widgets::Fill;
+use ratatui::widgets::{Fill, Padding};
 use std::collections::VecDeque;
 use std::error::Error;
 use std::pin::Pin;
@@ -50,7 +50,7 @@ impl TilingState {
     fn get_active(&mut self) -> Option<(&mut Remote, u16)> {
         self.get_by_position(self.active)
     }
-    pub fn get_cursor(&mut self, size: Size, tiling: Tiling) -> Option<(Cursor, u16, u16)> {
+    pub fn get_cursor(&mut self, area: Rect, tiling: Tiling) -> Option<(Position, Cursor)> {
         let (cursor, x, y) = {
             let (remote, window) = self.get_active()?;
             remote.get_shell(window)?.get_cursor()?
@@ -62,18 +62,18 @@ impl TilingState {
                 if self.active == 0 {
                     (x + 1, y + 1)
                 } else {
-                    (x + 1, y + 1 + size.rows / 2)
+                    (x + 1, y + 1 + area.height / 2)
                 }
             }
             Tiling::Horizontal => {
                 if self.active == 0 {
                     (x + 1, y + 1)
                 } else {
-                    (x + 1 + size.cols / 2, y + 1)
+                    (x + 1 + area.width / 2, y + 1)
                 }
             }
         };
-        Some((cursor, x, y))
+        Some((Position::new(area.x + x, area.y + y), cursor))
     }
     fn get_by_position(&mut self, position: usize) -> Option<(&mut Remote, u16)> {
         self.windows
@@ -81,7 +81,10 @@ impl TilingState {
             .map(|&(remote, window)| self.remotes.get_mut(remote).map(|remote| (remote, window)))
             .flatten()
     }
-    pub async fn handle_key_event(&mut self, key: KeyEvent) -> Result<(), Box<dyn Error>> {
+    pub async fn handle_key_event(
+        &mut self,
+        key: KeyEvent,
+    ) -> Result<(), Box<dyn Error + Send + Sync>> {
         if let Some((remote, window)) = self.get_active() {
             remote.send_key(window, key).await
         } else {
@@ -93,9 +96,9 @@ impl TilingState {
         mut mouse: MouseEvent,
         size: Size,
         tiling: Tiling,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> Result<(), Box<dyn Error + Send + Sync>> {
         let (position, Some((mouse, _))) = (match tiling {
-            Tiling::Single => (0, trim_coordinates(mouse, size)),
+            Tiling::Single => (0, trim_coordinates(mouse, size, Padding::uniform(1))),
             Tiling::Vertical => {
                 if mouse.row > size.rows / 2 {
                     mouse.row -= size.rows / 2;
@@ -107,6 +110,7 @@ impl TilingState {
                                 rows: size.rows - size.rows / 2,
                                 cols: size.cols,
                             },
+                            Padding::uniform(1),
                         ),
                     )
                 } else {
@@ -118,6 +122,7 @@ impl TilingState {
                                 rows: size.rows / 2,
                                 cols: size.cols,
                             },
+                            Padding::uniform(1),
                         ),
                     )
                 }
@@ -133,6 +138,7 @@ impl TilingState {
                                 rows: size.rows,
                                 cols: size.cols - size.cols / 2,
                             },
+                            Padding::uniform(1),
                         ),
                     )
                 } else {
@@ -144,6 +150,7 @@ impl TilingState {
                                 rows: size.rows,
                                 cols: size.cols / 2,
                             },
+                            Padding::uniform(1),
                         ),
                     )
                 }
@@ -158,7 +165,10 @@ impl TilingState {
             Ok(())
         }
     }
-    pub async fn handle_paste(&mut self, paste: String) -> Result<(), Box<dyn Error>> {
+    pub async fn handle_paste(
+        &mut self,
+        paste: String,
+    ) -> Result<(), Box<dyn Error + Send + Sync>> {
         if let Some((remote, window)) = self.get_active() {
             remote.send_paste(window, paste).await
         } else {

@@ -29,7 +29,7 @@ enum Event {
     Quit,
 }
 
-pub async fn start() -> Result<(), Box<dyn Error>> {
+pub async fn start() -> Result<(), Box<dyn Error + Send + Sync>> {
     let mut local = Local::new().await?;
     let path = paths::get_path();
     if fs::exists(&path)? {

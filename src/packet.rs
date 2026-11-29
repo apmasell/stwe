@@ -19,7 +19,7 @@ pub struct MessagePack<T: 'static>(pub T);
 pub struct PacketWriter<T: 'static>(Box<dyn AsyncWrite + Unpin + Send + 'static>, PhantomData<T>);
 
 impl<T: 'static + Encode> PacketWriter<T> {
-    pub async fn write_response(&mut self, item: &T) -> Result<(), Box<dyn Error>> {
+    pub async fn write_response(&mut self, item: &T) -> Result<(), Box<dyn Error + Send + Sync>> {
         let mut data = Vec::new();
         item.encode(&mut data)?;
         if data.len() == 0 || data.len() > u32::MAX as usize {
@@ -33,8 +33,8 @@ impl<T: 'static + Encode> PacketWriter<T> {
 }
 pub struct PacketReader<T: 'static>(Box<dyn AsyncRead + Unpin + Send + 'static>, PhantomData<T>);
 
-impl<T: 'static + Decode<Error = Box<dyn Error>>> PacketReader<T> {
-    pub async fn read_request(&mut self) -> Result<Option<T>, Box<dyn Error>> {
+impl<T: 'static + Decode<Error = Box<dyn Error + Send + Sync>>> PacketReader<T> {
+    pub async fn read_request(&mut self) -> Result<Option<T>, Box<dyn Error + Send + Sync>> {
         let len = match self.0.read_u32().await {
             Ok(len) => len,
             Err(e) if e.kind() == ErrorKind::UnexpectedEof || e.kind() == ErrorKind::BrokenPipe => {
@@ -159,7 +159,7 @@ impl<T: Serialize + 'static> Encode for MessagePack<T> {
     }
 }
 impl<T: DeserializeOwned + 'static> Decode for MessagePack<T> {
-    type Error = Box<dyn Error + 'static>;
+    type Error = Box<dyn Error + Send + Sync + 'static>;
 
     fn decode(reader: &mut impl Reader) -> Result<Self, Self::Error> {
         let mut buffer = vec![0u8; reader.remaining_len()];

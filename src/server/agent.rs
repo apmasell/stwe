@@ -30,7 +30,7 @@ impl AgentState {
     async fn make_local_request(
         &self,
         request: &AgentRequest,
-    ) -> Result<AgentResponse, Box<dyn Error>> {
+    ) -> Result<AgentResponse, Box<dyn Error + Send + Sync>> {
         let mut guard = self.local_agent.lock().await;
         guard.0.write_response(&request).await?;
         Ok(guard
@@ -50,7 +50,7 @@ impl AgentServer {
             }
         }
     }
-    async fn run_inner(&mut self) -> Result<(), Box<dyn Error>> {
+    async fn run_inner(&mut self) -> Result<(), Box<dyn Error + Send + Sync>> {
         loop {
             let Some(request) = self.input.read_request().await? else {
                 return Ok(());
@@ -106,7 +106,8 @@ impl AgentServer {
         }
     }
 }
-pub async fn spawn() -> Result<Receiver<(AgentRequest, AgentResponsesSender)>, Box<dyn Error>> {
+pub async fn spawn()
+-> Result<Receiver<(AgentRequest, AgentResponsesSender)>, Box<dyn Error + Send + Sync>> {
     let path = get_agent_sock_path();
     if fs::exists(&path)? {
         if UnixStream::connect(&path).await.is_ok() {
