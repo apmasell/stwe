@@ -1,19 +1,19 @@
 use crate::client::action::Action;
 use crate::configuration::Tiling;
 use crate::gui::menu::Menu;
-use crate::gui::{InterfaceAction, UserAction};
+use crate::gui::{FontSize, InterfaceAction, UserAction};
 use eframe::egui::Ui;
 use eframe::{Frame, egui};
 use egui_ratatui::RataguiBackend;
 use ratatui::Terminal;
-use soft_ratatui::EmbeddedGraphics;
+use soft_ratatui::EmbeddedTTF;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::error::TryRecvError;
 
 pub struct App {
     pub(super) user_events: mpsc::Sender<UserAction>,
-    pub(super) terminal: Arc<Mutex<Terminal<RataguiBackend<EmbeddedGraphics>>>>,
+    pub(super) terminal: Arc<Mutex<Terminal<RataguiBackend<EmbeddedTTF>>>>,
     pub(super) remote_menus: Arc<Mutex<(bool, Vec<Menu>)>>,
     pub(super) interface_events: mpsc::Receiver<InterfaceAction>,
 }
@@ -38,21 +38,26 @@ impl eframe::App for App {
                 ui.menu_button("Window", |ui| {
                     for tiling in [Tiling::Single, Tiling::Horizontal, Tiling::Vertical] {
                         if ui.button(tiling.name()).clicked() {
-                            output = Some(Action::Tiling(tiling));
+                            output = Some(UserAction::Action(Action::Tiling(tiling)));
                         }
                     }
                     if guard.0 {
                         if ui.button("Swap").clicked() {
-                            output = Some(Action::Swap);
+                            output = Some(UserAction::Action(Action::Swap));
                         }
+                    }
+                    if ui.button("Increase Font Size").clicked() {
+                        output = Some(UserAction::Font(FontSize::Increase));
+                    }
+                    if ui.button("Decrease Font Size").clicked() {
+                        output = Some(UserAction::Font(FontSize::Decrease));
+                    }
+                    if ui.button("Reset Font Size").clicked() {
+                        output = Some(UserAction::Font(FontSize::Reset));
                     }
                 });
                 if let Some(action) = output {
-                    if self
-                        .user_events
-                        .blocking_send(UserAction::Action(action))
-                        .is_err()
-                    {
+                    if self.user_events.blocking_send(action).is_err() {
                         ui.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
                 }

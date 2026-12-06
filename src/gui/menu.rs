@@ -1,5 +1,6 @@
 use crate::client::MenuBuilder;
 use crate::client::action::Action;
+use crate::gui::UserAction;
 use eframe::egui::Ui;
 use std::borrow::Cow;
 
@@ -9,11 +10,11 @@ pub enum Menu {
 }
 
 impl Menu {
-    pub fn show_menu(&self, ui: &mut Ui, output: &mut Option<Action>) {
+    pub(super) fn show_menu(&self, ui: &mut Ui, output: &mut Option<UserAction>) {
         match self {
             Menu::Item(name, action) => {
                 if ui.button(name.as_ref()).clicked() {
-                    *output = Some(*action);
+                    *output = Some(UserAction::Action(*action));
                     ui.close();
                 }
             }

@@ -23,7 +23,7 @@ russh = "0.65.1"
 rust-pty = "0.6.1"
 rustix = { version = "1.1.5", features = ["process"] }
 serde = "1.0.229"
-soft_ratatui = "0.2.0"
+soft_ratatui = { version = "0.2.0", features = ["embedded-ttf"] }
 termpane = "0.1.0"
 tokio = { version = "1.53.2", features = ["fs", "net", "rt", "signal", "macros"] }
 tokio-stream = { version = "0.1.19", features = ["net", "tokio-util"] }

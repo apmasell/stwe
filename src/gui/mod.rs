@@ -17,11 +17,9 @@ use eframe::egui::{Context, Event, Vec2};
 use egui_ratatui::RataguiBackend;
 use futures::StreamExt;
 use ratatui::Terminal;
-use ratatui::layout::Position;
-use soft_ratatui::embedded_graphics_unicodefonts::{
-    mono_8x13_atlas, mono_8x13_bold_atlas, mono_8x13_italic_atlas,
-};
-use soft_ratatui::{CursorStyle, EmbeddedGraphics, SoftBackend};
+use ratatui::layout::{Position, Rect};
+use soft_ratatui::rusttype::Font;
+use soft_ratatui::{CursorStyle, EmbeddedTTF, SoftBackend};
 use std::error::Error;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
@@ -29,9 +27,15 @@ use tokio::sync::mpsc;
 enum UserAction {
     Action(Action),
     Events(Vec<Event>, Vec2),
+    Font(FontSize),
 }
 enum InterfaceAction {
     ClipboardWrite(String),
+}
+enum FontSize {
+    Increase,
+    Decrease,
+    Reset,
 }
 
 pub fn start(
@@ -46,12 +50,17 @@ pub fn start(
         ..Default::default()
     };
 
-    let font_regular = mono_8x13_atlas();
-    let font_italic = mono_8x13_italic_atlas();
-    let font_bold = mono_8x13_bold_atlas();
-    let soft_backend = SoftBackend::<EmbeddedGraphics>::new(
+    let default_font_size = configuration.font_size.unwrap_or(10).max(6);
+    let font_regular =
+        Font::try_from_bytes(include_bytes!("../../fonts/LiberationMono-Regular.ttf")).unwrap();
+    let font_italic =
+        Font::try_from_bytes(include_bytes!("../../fonts/LiberationMono-Italic.ttf")).unwrap();
+    let font_bold =
+        Font::try_from_bytes(include_bytes!("../../fonts/LiberationMono-Bold.ttf")).unwrap();
+    let soft_backend = SoftBackend::<EmbeddedTTF>::new(
         100,
         50,
+        10,
         font_regular,
         Some(font_bold),
         Some(font_italic),
@@ -75,6 +84,7 @@ pub fn start(
                 .expect("Failed to create client");
             let mut last_mouse_position = Position::ORIGIN;
             let mut last_mouse_button = None;
+            let mut font_size_change = Some(FontSize::Reset);
             while client.running() {
                 enum Input {
                     User(UserAction),
@@ -82,6 +92,24 @@ pub fn start(
                 }
                 let size = {
                     let mut terminal = terminal.lock().expect("Failed to lock terminal");
+                    if let Some(change) = font_size_change {
+                        let font_size = (match change {
+                            FontSize::Increase => {
+                                terminal.backend_mut().soft_backend.raster_backend.font_size as f32
+                                    + context.pixels_per_point()
+                            }
+                            FontSize::Decrease => {
+                                terminal.backend_mut().soft_backend.raster_backend.font_size as f32
+                                    - context.pixels_per_point()
+                            }
+                            FontSize::Reset => {
+                                default_font_size as f32 * context.pixels_per_point()
+                            }
+                        } as u32)
+                            .max(6);
+                        terminal.backend_mut().soft_backend.set_font_size(font_size);
+                    }
+                    font_size_change = None;
 
                     let size = terminal
                         .draw(|frame| {
@@ -257,6 +285,9 @@ pub fn start(
                                 Event::Screenshot { .. } => {}
                             }
                         }
+                    }
+                    Input::User(UserAction::Font(size)) => {
+                        font_size_change = Some(size);
                     }
                 }
                 let mut guard = remote_menus.lock().expect("Failed to lock menu");

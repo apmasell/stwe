@@ -35,6 +35,8 @@ pub enum Tiling {
 #[serde(rename_all = "kebab-case")]
 pub struct Configuration {
     #[serde(default)]
+    pub font_size: Option<u32>,
+    #[serde(default)]
     pub remote: Vec<RemoteAccess>,
     #[serde(default)]
     pub tiling: Tiling,
