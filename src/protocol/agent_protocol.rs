@@ -1,4 +1,4 @@
-use russh::keys::ssh_encoding::{Decode, Encode, Reader, Writer};
+use russh::keys::ssh_encoding::{Decode, Decoder, Encode, Reader, Writer};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::BTreeSet;
 use std::error::Error;
@@ -60,7 +60,7 @@ impl Encode for AgentRequest {
 impl Decode for AgentRequest {
     type Error = Box<dyn Error + Send + Sync>;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self, Self::Error> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self, Self::Error> {
         let mut ty = [0; 1];
         reader.read(&mut ty)?;
         match ty[0] {
@@ -88,8 +88,11 @@ impl<'de> Deserialize<'de> for AgentRequest {
         D: Deserializer<'de>,
     {
         use serde::de::Error;
-        let mut buffer: &'de [u8] = Deserialize::deserialize(deserializer)?;
-        Ok(Self::decode(&mut buffer).map_err(|e| D::Error::custom(e))?)
+        let mut reader = Decoder::from_bytes(<&'de [u8]>::deserialize(deserializer)?)
+            .map_err(|e| D::Error::custom(e))?;
+        let result = Self::decode(&mut reader).map_err(|e| D::Error::custom(e))?;
+        reader.ensure_finished().map_err(|e| D::Error::custom(e))?;
+        Ok(result)
     }
 }
 impl Serialize for AgentRequest {
@@ -157,7 +160,7 @@ impl Encode for AgentResponse {
 impl Decode for AgentResponse {
     type Error = Box<dyn Error + Send + Sync>;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self, Self::Error> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self, Self::Error> {
         let mut ty = [0; 1];
         reader.read(&mut ty)?;
         match ty[0] {
@@ -188,8 +191,11 @@ impl<'de> Deserialize<'de> for AgentResponse {
         D: Deserializer<'de>,
     {
         use serde::de::Error;
-        let mut buffer: &'de [u8] = Deserialize::deserialize(deserializer)?;
-        Ok(Self::decode(&mut buffer).map_err(|e| D::Error::custom(e))?)
+        let mut reader = Decoder::from_bytes(<&'de [u8]>::deserialize(deserializer)?)
+            .map_err(|e| D::Error::custom(e))?;
+        let result = Self::decode(&mut reader).map_err(|e| D::Error::custom(e))?;
+        reader.ensure_finished().map_err(|e| D::Error::custom(e))?;
+        Ok(result)
     }
 }
 impl Serialize for AgentResponse {
@@ -217,7 +223,7 @@ impl Encode for Identity {
 impl Decode for Identity {
     type Error = russh::keys::ssh_encoding::Error;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self, Self::Error> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self, Self::Error> {
         let key = Decode::decode(reader)?;
         let comment = Decode::decode(reader)?;
         Ok(Identity { key, comment })

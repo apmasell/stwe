@@ -8,7 +8,7 @@ use russh::client::AuthResult;
 use russh::keys::agent::AgentIdentity;
 use russh::keys::agent::client::AgentClient;
 use russh::keys::key::parse_public_key;
-use russh::keys::ssh_encoding::{Decode, Encode};
+use russh::keys::ssh_encoding::{Decode, Decoder, Encode};
 use russh::keys::{Algorithm, Certificate, HashAlg, PublicKeyOrCertificate, check_known_hosts};
 use russh::{AgentAuthError, ChannelMsg, MethodKind, MethodSet, Preferred, Signer, client, keys};
 use std::borrow::Cow;
@@ -191,7 +191,9 @@ pub async fn connect_ssh(
                     session
                         .authenticate_publickey_with(user.clone(), key, hash_alg, &mut remote_agent)
                         .await?
-                } else if let Ok(certificate) = Certificate::decode(&mut identity.key.as_slice()) {
+                } else if let Ok(certificate) =
+                    Certificate::decode(&mut Decoder::from_bytes(identity.key.as_slice())?)
+                {
                     session
                         .authenticate_certificate_with(
                             user.clone(),

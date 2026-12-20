@@ -1,4 +1,6 @@
-use crossterm::event::{KeyCode, KeyModifiers, MouseButton, MouseEventKind};
+use crossterm::event::{
+    KeyCode, KeyModifiers, MediaKeyCode, ModifierKeyCode, MouseButton, MouseEventKind,
+};
 use eframe::egui::{Key, Modifiers, PointerButton, Vec2};
 
 pub fn translate_modifiers(input: Modifiers) -> KeyModifiers {
@@ -149,5 +151,42 @@ pub fn translate_key(key: Key, shift: bool) -> Option<KeyCode> {
         Key::F34 => Some(KeyCode::F(34)),
         Key::F35 => Some(KeyCode::F(35)),
         Key::BrowserBack => None,
+        Key::BrowserForward => None,
+        Key::BrowserRefresh => None,
+        Key::BrowserSearch => None,
+        Key::BrowserHome => None,
+        Key::BrowserFavorites => None,
+        Key::BrowserStop => None,
+        Key::MediaPlayPause => Some(KeyCode::Media(MediaKeyCode::PlayPause)),
+        Key::MediaTrackNext => Some(KeyCode::Media(MediaKeyCode::TrackNext)),
+        Key::MediaTrackPrevious => Some(KeyCode::Media(MediaKeyCode::TrackPrevious)),
+        Key::MediaStop => Some(KeyCode::Media(MediaKeyCode::Stop)),
+        Key::AudioVolumeMute => Some(KeyCode::Media(MediaKeyCode::MuteVolume)),
+        Key::AudioVolumeDown => Some(KeyCode::Media(MediaKeyCode::LowerVolume)),
+        Key::AudioVolumeUp => Some(KeyCode::Media(MediaKeyCode::RaiseVolume)),
+        Key::LaunchMail => None,
+        Key::LaunchApp1 => None,
+        Key::LaunchApp2 => None,
+        Key::ShiftLeft => Some(KeyCode::Modifier(ModifierKeyCode::LeftShift)),
+        Key::ShiftRight => Some(KeyCode::Modifier(ModifierKeyCode::RightShift)),
+        Key::ControlLeft => Some(KeyCode::Modifier(ModifierKeyCode::LeftControl)),
+        Key::ControlRight => Some(KeyCode::Modifier(ModifierKeyCode::RightControl)),
+        Key::AltLeft => Some(KeyCode::Modifier(ModifierKeyCode::LeftAlt)),
+        Key::AltRight => Some(KeyCode::Modifier(ModifierKeyCode::RightAlt)),
+        Key::SuperLeft => Some(KeyCode::Modifier(ModifierKeyCode::LeftSuper)),
+        Key::SuperRight => Some(KeyCode::Modifier(ModifierKeyCode::RightSuper)),
+        Key::IntlBackslash => None,
+        Key::CapsLock => Some(KeyCode::CapsLock),
+        Key::NumLock => Some(KeyCode::NumLock),
+        Key::ScrollLock => Some(KeyCode::ScrollLock),
+        Key::PrintScreen => Some(KeyCode::PrintScreen),
+        Key::Pause => Some(KeyCode::Pause),
+        Key::Menu => Some(KeyCode::Menu),
+        Key::Fn => None,
+        Key::Eject => None,
+        Key::Help => None,
+        Key::Power => None,
+        Key::Sleep => None,
+        Key::Clear => None,
     }
 }

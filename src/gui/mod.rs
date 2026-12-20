@@ -1,11 +1,13 @@
 pub mod app;
 pub mod menu;
+pub mod ratagui_backend;
 pub mod translators;
 
 use crate::client::action::Action;
 use crate::client::remote_shell::RemoteEvent;
 use crate::client::{Client, ClipboardWriter};
 use crate::configuration::Configuration;
+use crate::gui::ratagui_backend::RataguiBackend;
 use crate::protocol::style_protocol::Cursor;
 use app::App;
 use crossterm::clipboard::ClipboardSelection;
@@ -14,10 +16,9 @@ use crossterm::event::{
 };
 use eframe::egui;
 use eframe::egui::{Context, Event, Vec2};
-use egui_ratatui::RataguiBackend;
 use futures::StreamExt;
 use ratatui::Terminal;
-use ratatui::layout::{Position, Rect};
+use ratatui::layout::Position;
 use soft_ratatui::rusttype::Font;
 use soft_ratatui::{CursorStyle, EmbeddedTTF, SoftBackend};
 use std::error::Error;
@@ -47,6 +48,7 @@ pub fn start(
             .with_title("stwe")
             .with_app_id("name.masella.Stwe")
             .with_maximized(true),
+        clipboard_shortcuts: false,
         ..Default::default()
     };
 
@@ -282,7 +284,9 @@ pub fn start(
                                 }
                                 Event::WindowFocused(_) => {}
                                 Event::AccessKitActionRequest(_) => {}
-                                Event::Screenshot { .. } => {}
+                                Event::PasteImage(_) => {}
+                                Event::MiddleClickPaste { .. } => {}
+                                Event::ModifiersChanged(_) => {}
                             }
                         }
                     }

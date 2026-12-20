@@ -1,10 +1,10 @@
 use crate::client::action::Action;
 use crate::configuration::Tiling;
 use crate::gui::menu::Menu;
+use crate::gui::ratagui_backend::RataguiBackend;
 use crate::gui::{FontSize, InterfaceAction, UserAction};
 use eframe::egui::Ui;
 use eframe::{Frame, egui};
-use egui_ratatui::RataguiBackend;
 use ratatui::Terminal;
 use soft_ratatui::EmbeddedTTF;
 use std::sync::{Arc, Mutex};
@@ -20,7 +20,7 @@ pub struct App {
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut Frame) {
-        egui::Panel::top("top_panel").show_inside(ui, |ui| {
+        egui::Panel::top("top_panel").show(ui, |ui| {
             egui::containers::menu::MenuBar::new().ui(ui, |ui| {
                 let mut output = None;
                 let guard = self
@@ -63,7 +63,7 @@ impl eframe::App for App {
                 }
             });
         });
-        egui::CentralPanel::default().show_inside(ui, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             ui.add(
                 self.terminal
                     .lock()
@@ -71,15 +71,17 @@ impl eframe::App for App {
                     .backend_mut(),
             );
             let size = ui.available_size();
-            ui.input(|i| {
-                if self
-                    .user_events
-                    .blocking_send(UserAction::Events(i.events.clone(), size))
-                    .is_err()
-                {
-                    ui.send_viewport_cmd(egui::ViewportCommand::Close);
-                }
-            });
+            if !ui.egui_wants_keyboard_input() {
+                ui.input(|i| {
+                    if self
+                        .user_events
+                        .blocking_send(UserAction::Events(i.events.clone(), size))
+                        .is_err()
+                    {
+                        ui.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                });
+            }
         });
         match self.interface_events.try_recv() {
             Ok(InterfaceAction::ClipboardWrite(contents)) => ui.copy_text(contents),

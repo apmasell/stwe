@@ -1,6 +1,6 @@
 [package]
 name = "stwe"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "MIT"
 description = "Shared Terminal Window Environment"
@@ -13,13 +13,12 @@ actually_beep = "0.1.1"
 base64 = "0.23.1"
 clap = { version = "^4.6", features = ["derive"] }
 crossterm = { version = "0.29.0", features = ["event-stream", "serde", "bracketed-paste", "osc52"] }
-eframe = { version = "0.34.3", features = ["accesskit", "default_fonts", "wayland", "wgpu"] }
-egui_ratatui = "2.2.0"
+eframe = { version = "0.38.1", features = ["accesskit", "default_fonts", "wayland", "wgpu"] }
 futures = "0.3.34"
 project-dirs = "0.1.2"
 ratatui = { version = "0.30.2", features = ["serde"] }
 rmp-serde = "1.3.1"
-russh = "0.65.1"
+russh = "0.66.2"
 rust-pty = "0.6.1"
 rustix = { version = "1.1.5", features = ["process"] }
 serde = "1.0.229"

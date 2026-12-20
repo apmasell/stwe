@@ -1,7 +1,7 @@
 use futures::FutureExt;
 use russh::client::{Handle, Handler, Msg};
 use russh::keys::ssh_encoding::bytes::{Buf, BufMut, Bytes};
-use russh::keys::ssh_encoding::{Decode, Encode, Reader, Writer};
+use russh::keys::ssh_encoding::{Decode, Decoder, Encode, Reader, Writer};
 use russh::{Channel, ChannelMsg, ChannelReadHalf};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -53,7 +53,7 @@ impl<T: 'static + Decode<Error = Box<dyn Error + Send + Sync>>> PacketReader<T> 
             }
             Err(e) => return Err(e.into()),
         }
-        let mut reader = buffer.as_slice();
+        let mut reader = Decoder::from_bytes(buffer.as_slice())?;
         let result = T::decode(&mut reader)?;
         reader.ensure_finished()?;
         Ok(Some(result))
@@ -161,7 +161,7 @@ impl<T: Serialize + 'static> Encode for MessagePack<T> {
 impl<T: DeserializeOwned + 'static> Decode for MessagePack<T> {
     type Error = Box<dyn Error + Send + Sync + 'static>;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self, Self::Error> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self, Self::Error> {
         let mut buffer = vec![0u8; reader.remaining_len()];
         reader.read(&mut buffer)?;
         Ok(MessagePack(rmp_serde::from_slice(&buffer)?))
